@@ -1,7 +1,7 @@
 
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
 type Props = {
@@ -14,6 +14,15 @@ type Props = {
   bio: string | null
   status: string | null
 }
+
+const MAX_SIZE = 5 * 1024 * 1024
+
+const ALLOWED_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]
 
 export default function ProfileEditor({
   userId,
@@ -30,13 +39,47 @@ export default function ProfileEditor({
   const [status, setStatus] = useState(initialStatus || '')
   const [avatar, setAvatar] = useState(initialAvatar || '')
   const [banner, setBanner] = useState(initialBanner || '')
+
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [bannerFile, setBannerFile] = useState<File | null>(null)
+
+  const [avatarPreview, setAvatarPreview] = useState('')
+  const [bannerPreview, setBannerPreview] = useState('')
+
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
+  const [success, setSuccess] = useState(false)
 
-  async function uploadImage(file: File, type: 'avatar' | 'banner') {
+  useEffect(() => {
+    if (!avatarFile) {
+      setAvatarPreview('')
+      return
+    }
+
+    const url = URL.createObjectURL(avatarFile)
+    setAvatarPreview(url)
+
+    return () => URL.revokeObjectURL(url)
+  }, [avatarFile])
+
+  useEffect(() => {
+    if (!bannerFile) {
+      setBannerPreview('')
+      return
+    }
+
+    const url = URL.createObjectURL(bannerFile)
+    setBannerPreview(url)
+
+    return () => URL.revokeObjectURL(url)
+  }, [bannerFile])
+
+  async function uploadImage(
+    file: File,
+    type: 'avatar' | 'banner'
+  ) {
     const supabase = createClient()
+
     const extension = file.type.split('/')[1].replace('jpeg', 'jpg')
     const path = `${userId}/${type}.${extension}`
 
@@ -45,6 +88,7 @@ export default function ProfileEditor({
       .upload(path, file, {
         upsert: true,
         contentType: file.type,
+        cacheControl: '0',
       })
 
     if (error) throw error
@@ -53,37 +97,46 @@ export default function ProfileEditor({
       .from('profile-media')
       .getPublicUrl(path)
 
-    return data.publicUrl
+    return `${data.publicUrl}?v=${Date.now()}`
+  }
+
+  function validateFile(file: File | null) {
+    if (!file) return true
+
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setMessage('Используй JPG, PNG, WebP или GIF.')
+      setSuccess(false)
+      return false
+    }
+
+    if (file.size > MAX_SIZE) {
+      setMessage('Размер изображения не должен превышать 5 МБ.')
+      setSuccess(false)
+      return false
+    }
+
+    return true
   }
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setMessage('')
+    setSuccess(false)
 
-    if (!username.trim()) {
+    const cleanUsername = username.trim()
+
+    if (!cleanUsername) {
       setMessage('Никнейм не может быть пустым.')
       return
     }
 
-    if (username.trim().length > 32) {
-      setMessage('Никнейм должен быть не длиннее 32 символов.')
+    if (cleanUsername.length > 32) {
+      setMessage('Максимальная длина никнейма — 32 символа.')
       return
     }
 
-    for (const file of [avatarFile, bannerFile]) {
-      if (!file) continue
-
-      if (
-        !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)
-      ) {
-        setMessage('Используй JPG, PNG, WebP или GIF.')
-        return
-      }
-
-      if (file.size > 5 * 1024 * 1024) {
-        setMessage('Размер каждого изображения — максимум 5 МБ.')
-        return
-      }
+    if (!validateFile(avatarFile) || !validateFile(bannerFile)) {
+      return
     }
 
     setSaving(true)
@@ -105,7 +158,7 @@ export default function ProfileEditor({
       const { error } = await supabase
         .from('profiles')
         .update({
-          username: username.trim(),
+          username: cleanUsername,
           avatar_url: nextAvatar || null,
           banner_url: nextBanner || null,
           bio: bio.trim() || null,
@@ -119,7 +172,9 @@ export default function ProfileEditor({
       setBanner(nextBanner)
       setAvatarFile(null)
       setBannerFile(null)
-      setMessage('Профиль успешно сохранён!')
+      setSuccess(true)
+      setMessage('Изменения успешно сохранены!')
+
     } catch (error) {
       console.error('Ошибка сохранения профиля:', error)
 
@@ -128,138 +183,254 @@ export default function ProfileEditor({
           ? String(error.message)
           : String(error)
 
-      setMessage(`Ошибка: ${details}`)
+      setMessage(`Не удалось сохранить профиль: ${details}`)
     } finally {
       setSaving(false)
     }
   }
 
+  const isOwner = role?.toLowerCase() === 'owner'
+  const currentAvatar = avatarPreview || avatar
+  const currentBanner = bannerPreview || banner
+
   return (
-    <section className="section">
-      <div className="card">
-        <div className="eyebrow">ТВОЙ ПРОФИЛЬ</div>
-        <h2>Настройки профиля</h2>
+    <div className="profile-page">
+
+      {/* PROFILE COVER */}
+
+      <section className="profile-cover">
 
         <div
-          style={{
-            height: 150,
-            borderRadius: 16,
-            margin: '20px 0',
-            background: banner
-              ? `center / cover no-repeat url("${banner}")`
-              : 'linear-gradient(120deg, #442568, #17111f 70%)',
-            border: '1px solid #49345f',
-          }}
-        />
+          className="profile-banner"
+          style={
+            currentBanner
+              ? { backgroundImage: `url("${currentBanner}")` }
+              : undefined
+          }
+        >
+          {!currentBanner && (
+            <div className="banner-placeholder">
+              <span>SOUSOL</span>
+            </div>
+          )}
 
-        <form onSubmit={saveProfile}>
-          <label className="muted">Баннер профиля</label>
-          <input
-            className="field"
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            onChange={(event) =>
-              setBannerFile(event.target.files?.[0] || null)
-            }
-          />
+          <label className="banner-edit">
+            <span>▧</span>
+            Изменить баннер
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              onChange={(event) => {
+                setBannerFile(event.target.files?.[0] || null)
+                event.target.value = ''
+              }}
+            />
+          </label>
+        </div>
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 16,
-              margin: '22px 0',
-            }}
-          >
-            {avatar ? (
+        <div className="profile-identity">
+
+          <div className="profile-avatar-wrap">
+            {currentAvatar ? (
               <img
-                src={avatar}
-                alt="Аватар"
-                style={{
-                  width: 76,
-                  height: 76,
-                  borderRadius: '50%',
-                  objectFit: 'cover',
-                  border: '2px solid #8b5cf6',
-                }}
+                className="profile-avatar"
+                src={currentAvatar}
+                alt="Аватар пользователя"
               />
             ) : (
-              <div
-                style={{
-                  width: 76,
-                  height: 76,
-                  borderRadius: '50%',
-                  background: '#38274e',
-                  display: 'grid',
-                  placeItems: 'center',
-                  fontSize: 28,
-                }}
-              >
-                👤
+              <div className="profile-avatar avatar-placeholder">
+                {username.charAt(0).toUpperCase() || '?'}
               </div>
             )}
 
-            <div>
-              <strong>Аватар</strong>
-              <p className="muted">{email}</p>
+            <span className="online-indicator" />
+          </div>
+
+          <div className="profile-main-info">
+            <div className="profile-name-row">
+              <h1>{username}</h1>
+              {isOwner && (
+                <span className="owner-mark" title="Владелец SouSol">
+                  ★
+                </span>
+              )}
+            </div>
+
+            <div className="profile-status">
+              <span className="status-dot" />
+              {status || 'Без статуса'}
+            </div>
+
+            <div className="profile-role">
+              {isOwner ? '♛ Владелец' : '✦ Участник'}
+            </div>
+
+            <p className="profile-bio">
+              {bio || 'Пока здесь ничего не написано.'}
+            </p>
+          </div>
+
+        </div>
+
+        <div className="profile-email">
+          {email}
+        </div>
+
+      </section>
+
+      {/* EDITOR */}
+
+      <section className="editor-card">
+
+        <div className="editor-heading">
+          <div className="editor-icon">✦</div>
+
+          <div>
+            <div className="eyebrow">ПЕРСОНАЛИЗАЦИЯ</div>
+            <h2>Редактор профиля</h2>
+            <p className="muted">
+              Создай уникальный образ в сообществе SouSol.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={saveProfile}>
+
+          <div className="editor-grid">
+
+            <div className="editor-field">
+              <label>Аватар пользователя</label>
+
+              <label className="avatar-upload">
+                {currentAvatar ? (
+                  <img src={currentAvatar} alt="Предпросмотр аватара" />
+                ) : (
+                  <span className="upload-placeholder">＋</span>
+                )}
+
+                <span className="upload-overlay">✎</span>
+
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={(event) => {
+                    setAvatarFile(event.target.files?.[0] || null)
+                    event.target.value = ''
+                  }}
+                />
+              </label>
+
+              <p className="field-hint">JPG, PNG, WebP, GIF · до 5 МБ</p>
+            </div>
+
+            <div className="editor-field banner-field">
+              <label>Баннер профиля</label>
+
+              <label
+                className="banner-preview"
+                style={
+                  currentBanner
+                    ? { backgroundImage: `url("${currentBanner}")` }
+                    : undefined
+                }
+              >
+                {!currentBanner && <span>Выбрать изображение</span>}
+                <span className="banner-preview-edit">✎</span>
+
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={(event) => {
+                    setBannerFile(event.target.files?.[0] || null)
+                    event.target.value = ''
+                  }}
+                />
+              </label>
+
+              <p className="field-hint">Рекомендуется широкий формат</p>
+            </div>
+
+            <div className="editor-field">
+              <label htmlFor="username">Никнейм</label>
+
+              <input
+                id="username"
+                className="field luxury-field"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                maxLength={32}
+                required
+              />
+
+              <div className="character-count">
+                {username.length}/32
+              </div>
+            </div>
+
+            <div className="editor-field">
+              <label htmlFor="status">Статус</label>
+
+              <input
+                id="status"
+                className="field luxury-field"
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+                maxLength={80}
+                placeholder="Например: Ищу команду 🎮"
+              />
+
+              <div className="character-count">
+                {status.length}/80
+              </div>
+            </div>
+
+          </div>
+
+          <div className="editor-field bio-field">
+            <label htmlFor="bio">О себе (BIO)</label>
+
+            <textarea
+              id="bio"
+              className="field luxury-field"
+              value={bio}
+              onChange={(event) => setBio(event.target.value)}
+              maxLength={300}
+              rows={4}
+              placeholder="Расскажи о себе, своих играх и интересах..."
+            />
+
+            <div className="character-count">
+              {bio.length}/300
             </div>
           </div>
 
-          <label className="muted">Загрузить аватар</label>
-          <input
-            className="field"
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            onChange={(event) =>
-              setAvatarFile(event.target.files?.[0] || null)
-            }
-          />
+          <div className="editor-bottom">
+            <div className="profile-access">
+              <span>Роль аккаунта</span>
+              <strong>{isOwner ? '♛ OWNER' : '✦ MEMBER'}</strong>
+            </div>
 
-          <label className="muted">Никнейм</label>
-          <input
-            className="field"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            maxLength={32}
-            required
-          />
-
-          <label className="muted">О себе</label>
-          <textarea
-            className="field"
-            value={bio}
-            onChange={(event) => setBio(event.target.value)}
-            maxLength={300}
-            rows={4}
-            placeholder="Расскажи немного о себе..."
-          />
-
-          <label className="muted">Статус</label>
-          <input
-            className="field"
-            value={status}
-            onChange={(event) => setStatus(event.target.value)}
-            maxLength={80}
-            placeholder="Например: Ищу команду 🎮"
-          />
-
-          <p className="muted">
-            {role === 'owner' ? 'Владелец SouSol' : 'Участник SouSol'}
-          </p>
-
-          <p className="muted">{email}</p>
+            <button
+              className="btn save-profile-btn"
+              type="submit"
+              disabled={saving}
+            >
+              {saving ? 'Сохраняем...' : '✓  Сохранить изменения'}
+            </button>
+          </div>
 
           {message && (
-            <p className="muted" role="status">
-              {message}
-            </p>
+            <div
+              className={`profile-message ${success ? 'success' : 'error'}`}
+              role="status"
+            >
+              {success ? '✓ ' : '!' } {message}
+            </div>
           )}
 
-          <button className="btn" type="submit" disabled={saving}>
-            {saving ? 'Сохраняем...' : 'Сохранить профиль'}
-          </button>
         </form>
-      </div>
-    </section>
+      </section>
+
+    </div>
   )
 }
