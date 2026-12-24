@@ -1,3 +1,4 @@
+
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
@@ -23,49 +24,33 @@ export default async function Account() {
     redirect('/login')
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error } = await supabase
     .from('profiles')
     .select('username, role, avatar_url, banner_url, bio, status')
     .eq('id', user.id)
     .maybeSingle()
 
-  if (!profile) {
+  if (error || !profile) {
     redirect('/login')
   }
 
   return (
-    <main className="shell">
-      <nav className="nav">
+    <main className="shell account-shell">
+      <nav className="nav account-nav">
         <Link href="/" className="logo">
           SouSol<span>.</span>
         </Link>
 
-        <span className="pill">Личный кабинет</span>
-      </nav>
-
-      <section className="hero">
-        <div className="eyebrow">ТВОЙ АККАУНТ</div>
-
-        <h1>Привет, {profile.username}!</h1>
-
-        <p className="muted">{user.email}</p>
-
-        <p className="pill">
-          {profile.role === 'owner' ? 'Владелец' : 'Участник'}
-        </p>
-
-        <div style={{ display: 'flex', gap: 12, marginTop: 26, flexWrap: 'wrap' }}>
-          <Link className="btn" href="/">
-            На главную
-          </Link>
+        <div className="account-nav-right">
+          <span className="pill">Личный кабинет</span>
 
           <form action={signOut}>
-            <button className="btn" type="submit">
-              Выйти из аккаунта
+            <button className="btn secondary logout-btn" type="submit">
+              Выйти
             </button>
           </form>
         </div>
-      </section>
+      </nav>
 
       <ProfileEditor
         userId={user.id}
@@ -77,6 +62,10 @@ export default async function Account() {
         bio={profile.bio}
         status={profile.status}
       />
+
+      <footer className="footer">
+        SOUSOL © 2026 · ВСЕ ПРАВА ЗАЩИЩЕНЫ
+      </footer>
     </main>
   )
 }
