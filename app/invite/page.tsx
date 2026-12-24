@@ -55,10 +55,10 @@ export default async function Invite({
     })
 
     if (authError || !data.user) {
-      fail('Не удалось создать аккаунт')
-    }
+  fail('Не удалось создать аккаунт')
+}
 
-    const userId = data.user.id
+const userId = data.user!.id
 
     const { error: consumeError } = await admin
       .from('invites')
