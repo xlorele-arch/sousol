@@ -9,7 +9,17 @@ export default async function Owner({ searchParams }: { searchParams: Promise<{ 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
-  const { data: profile } = await supabase.from('profiles').select('role, username').eq('id', user.id).single()
+  const { data: profile, error: profileError } = await supabase
+  .from('profiles')
+  .select('role, username')
+  .eq('id', user.id)
+  .single()
+
+console.log('OWNER DEBUG:', {
+  userId: user.id,
+  profile,
+  profileError
+})
   if (profile?.role !== 'owner') return <main className="shell"><h1>Панель OWNER закрыта</h1><p className="muted">У твоего аккаунта пока нет прав владельца.</p><Link className="btn" href="/">На главную</Link></main>
   const admin = createAdminClient()
   const { data: invites } = await admin.from('invites').select('id, token, created_at, used_at').order('created_at', { ascending: false }).limit(50)
