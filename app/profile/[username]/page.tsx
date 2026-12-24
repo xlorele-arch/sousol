@@ -23,6 +23,8 @@ export default async function PublicProfile({ params }: Props) {
     notFound()
   }
 
+  const isOwner = profile.role?.toLowerCase() === 'owner'
+
   return (
     <main className="shell account-shell">
       <nav className="nav account-nav">
@@ -35,46 +37,63 @@ export default async function PublicProfile({ params }: Props) {
         </Link>
       </nav>
 
-      <section className="profile-public">
-        <div
-          className="profile-cover"
-          style={
-            profile.banner_url
-              ? { backgroundImage: `url("${profile.banner_url}")` }
-              : undefined
-          }
-        />
-
-        <div className="profile-identity">
-          {profile.avatar_url ? (
-            <img
-              className="profile-avatar"
-              src={profile.avatar_url}
-              alt={`Аватар ${profile.username}`}
-            />
-          ) : (
-            <div className="profile-avatar profile-avatar-placeholder">
-              {profile.username?.charAt(0).toUpperCase()}
-            </div>
-          )}
-
-          <div className="profile-main-info">
-            <h1>{profile.username}</h1>
-            <p className="profile-role">
-              {profile.role === 'owner' ? 'Владелец' : 'Участник'}
-            </p>
-
-            {profile.status && (
-              <p className="profile-status">{profile.status}</p>
+      <section className="profile-page">
+        <div className="profile-cover">
+          <div
+            className="profile-banner"
+            style={
+              profile.banner_url
+                ? { backgroundImage: `url("${profile.banner_url}")` }
+                : undefined
+            }
+          >
+            {!profile.banner_url && (
+              <div className="banner-placeholder">
+                <span>SOUSOL</span>
+              </div>
             )}
           </div>
-        </div>
 
-        <div className="profile-bio">
-          <h2>О себе</h2>
-          <p>
-            {profile.bio || 'Участник пока ничего не рассказал о себе.'}
-          </p>
+          <div className="profile-identity">
+            <div className="profile-avatar-wrap">
+              {profile.avatar_url ? (
+                <img
+                  className="profile-avatar"
+                  src={profile.avatar_url}
+                  alt={`Аватар ${profile.username}`}
+                />
+              ) : (
+                <div className="profile-avatar avatar-placeholder">
+                  {profile.username?.charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
+
+            <div className="profile-main-info">
+              <div className="profile-name-row">
+                <h1>{profile.username}</h1>
+
+                {isOwner && (
+                  <span className="owner-mark">♛ OWNER</span>
+                )}
+              </div>
+
+              <p className="profile-role">
+                {isOwner ? 'Владелец' : 'Участник'}
+              </p>
+
+              {profile.status && (
+                <p className="profile-status">
+                  <span className="status-dot" />
+                  {profile.status}
+                </p>
+              )}
+
+              <div className="profile-bio">
+                {profile.bio || 'Участник пока ничего не рассказал о себе.'}
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
