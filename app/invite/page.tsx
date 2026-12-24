@@ -32,7 +32,9 @@ export default async function Invite({
       .eq('token', inviteCode)
       .maybeSingle()
 
-    if (inviteError) fail('Ошибка проверки приглашения')
+    if (inviteError) {
+      fail('Ошибка проверки приглашения')
+    }
 
     if (
       !invite ||
@@ -47,18 +49,22 @@ export default async function Invite({
     const { data, error: authError } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { username } },
+      options: {
+        data: { username },
+      },
     })
 
     if (authError || !data.user) {
       fail('Не удалось создать аккаунт')
     }
 
+    const userId = data.user.id
+
     const { error: consumeError } = await admin
       .from('invites')
       .update({
         used_at: new Date().toISOString(),
-        used_by: data.user.id,
+        used_by: userId,
       })
       .eq('id', invite.id)
       .is('used_at', null)
@@ -76,7 +82,9 @@ export default async function Invite({
         <Link href="/" className="logo">
           SouSol<span style={{ color: '#a78bfa' }}>.</span>
         </Link>
+
         <h1>Тебя пригласили!</h1>
+
         <p className="muted">
           Создай аккаунт, чтобы присоединиться к друзьям.
         </p>
@@ -85,18 +93,39 @@ export default async function Invite({
 
         <form action={register}>
           <input type="hidden" name="code" value={code} />
+
           <label>
             Твой никнейм
-            <input className="field" name="username" required minLength={2} maxLength={24} />
+            <input
+              className="field"
+              name="username"
+              required
+              minLength={2}
+              maxLength={24}
+            />
           </label>
+
           <label>
             Электронная почта
-            <input className="field" name="email" type="email" required />
+            <input
+              className="field"
+              name="email"
+              type="email"
+              required
+            />
           </label>
+
           <label>
             Пароль
-            <input className="field" name="password" type="password" minLength={8} required />
+            <input
+              className="field"
+              name="password"
+              type="password"
+              minLength={8}
+              required
+            />
           </label>
+
           <button className="btn" style={{ width: '100%' }}>
             Создать аккаунт
           </button>
