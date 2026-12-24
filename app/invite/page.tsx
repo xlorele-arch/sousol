@@ -66,7 +66,7 @@ const userId = data.user!.id
         used_at: new Date().toISOString(),
         used_by: userId,
       })
-      .eq('id', invite.id)
+      .eq('id', invite!.id)
       .is('used_at', null)
 
     if (consumeError) {
