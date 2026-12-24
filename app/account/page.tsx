@@ -20,8 +20,11 @@ export default async function Account() {
     .eq('id', user.id)
     .maybeSingle()
 
-  async function signOut() {
-    'use server'
+ <form action={signOut}>
+  <button className="btn" type="submit">
+    Выйти из аккаунта
+  </button>
+</form>
 
     const supabase = await createClient()
     await supabase.auth.signOut()
