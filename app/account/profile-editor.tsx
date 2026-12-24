@@ -37,6 +37,7 @@ export default function ProfileEditor({
   const [username, setUsername] = useState(initialUsername)
   const [bio, setBio] = useState(initialBio || '')
   const [status, setStatus] = useState(initialStatus || '')
+
   const [avatar, setAvatar] = useState(initialAvatar || '')
   const [banner, setBanner] = useState(initialBanner || '')
 
@@ -74,32 +75,6 @@ export default function ProfileEditor({
     return () => URL.revokeObjectURL(url)
   }, [bannerFile])
 
-  async function uploadImage(
-    file: File,
-    type: 'avatar' | 'banner'
-  ) {
-    const supabase = createClient()
-
-    const extension = file.type.split('/')[1].replace('jpeg', 'jpg')
-    const path = `${userId}/${type}.${extension}`
-
-    const { error } = await supabase.storage
-      .from('profile-media')
-      .upload(path, file, {
-        upsert: true,
-        contentType: file.type,
-        cacheControl: '0',
-      })
-
-    if (error) throw error
-
-    const { data } = supabase.storage
-      .from('profile-media')
-      .getPublicUrl(path)
-
-    return `${data.publicUrl}?v=${Date.now()}`
-  }
-
   function validateFile(file: File | null) {
     if (!file) return true
 
@@ -118,8 +93,55 @@ export default function ProfileEditor({
     return true
   }
 
+  async function uploadImage(
+    file: File,
+    type: 'avatar' | 'banner'
+  ) {
+    const supabase = createClient()
+
+    const extensionMap: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif',
+    }
+
+    const extension = extensionMap[file.type]
+
+    if (!extension) {
+      throw new Error('Неподдерживаемый формат изображения.')
+    }
+
+    const path = `${userId}/${type}.${extension}`
+
+    const { error: uploadError } = await supabase.storage
+      .from('profile-media')
+      .upload(path, file, {
+        upsert: true,
+        contentType: file.type,
+        cacheControl: '0',
+      })
+
+    if (uploadError) {
+      throw new Error(
+        `Storage (${type}): ${uploadError.message}`
+      )
+    }
+
+    const { data } = supabase.storage
+      .from('profile-media')
+      .getPublicUrl(path)
+
+    if (!data.publicUrl) {
+      throw new Error('Не удалось получить публичную ссылку изображения.')
+    }
+
+    return data.publicUrl
+  }
+
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
     setMessage('')
     setSuccess(false)
 
@@ -141,21 +163,40 @@ export default function ProfileEditor({
 
     setSaving(true)
 
+    let stage = 'проверка авторизации'
+
     try {
+      const supabase = createClient()
+
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser()
+
+      if (authError) {
+        throw new Error(`Авторизация: ${authError.message}`)
+      }
+
+      if (!user || user.id !== userId) {
+        throw new Error('Сессия пользователя недействительна. Войди снова.')
+      }
+
       let nextAvatar = avatar
       let nextBanner = banner
 
       if (avatarFile) {
+        stage = 'загрузка аватара'
         nextAvatar = await uploadImage(avatarFile, 'avatar')
       }
 
       if (bannerFile) {
+        stage = 'загрузка баннера'
         nextBanner = await uploadImage(bannerFile, 'banner')
       }
 
-      const supabase = createClient()
+      stage = 'обновление профиля в Supabase'
 
-      const { error } = await supabase
+      const { error: updateError } = await supabase
         .from('profiles')
         .update({
           username: cleanUsername,
@@ -166,37 +207,43 @@ export default function ProfileEditor({
         })
         .eq('id', userId)
 
-      if (error) throw error
+      if (updateError) {
+        throw new Error(updateError.message)
+      }
 
+      setUsername(cleanUsername)
       setAvatar(nextAvatar)
       setBanner(nextBanner)
+
       setAvatarFile(null)
       setBannerFile(null)
+
       setSuccess(true)
       setMessage('Изменения успешно сохранены!')
 
     } catch (error) {
-      console.error('Ошибка сохранения профиля:', error)
+      console.error(`Ошибка на этапе: ${stage}`, error)
 
       const details =
-        error && typeof error === 'object' && 'message' in error
-          ? String(error.message)
+        error instanceof Error
+          ? error.message
           : String(error)
 
-      setMessage(`Не удалось сохранить профиль: ${details}`)
+      setSuccess(false)
+      setMessage(`Не удалось сохранить профиль (${stage}): ${details}`)
+
     } finally {
       setSaving(false)
     }
   }
 
   const isOwner = role?.toLowerCase() === 'owner'
+
   const currentAvatar = avatarPreview || avatar
   const currentBanner = bannerPreview || banner
 
   return (
     <div className="profile-page">
-
-      {/* PROFILE COVER */}
 
       <section className="profile-cover">
 
@@ -217,11 +264,13 @@ export default function ProfileEditor({
           <label className="banner-edit">
             <span>▧</span>
             Изменить баннер
+
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif"
               onChange={(event) => {
-                setBannerFile(event.target.files?.[0] || null)
+                const file = event.target.files?.[0] || null
+                setBannerFile(file)
                 event.target.value = ''
               }}
             />
@@ -247,8 +296,10 @@ export default function ProfileEditor({
           </div>
 
           <div className="profile-main-info">
+
             <div className="profile-name-row">
               <h1>{username}</h1>
+
               {isOwner && (
                 <span className="owner-mark" title="Владелец SouSol">
                   ★
@@ -268,8 +319,8 @@ export default function ProfileEditor({
             <p className="profile-bio">
               {bio || 'Пока здесь ничего не написано.'}
             </p>
-          </div>
 
+          </div>
         </div>
 
         <div className="profile-email">
@@ -278,20 +329,21 @@ export default function ProfileEditor({
 
       </section>
 
-      {/* EDITOR */}
-
       <section className="editor-card">
 
         <div className="editor-heading">
+
           <div className="editor-icon">✦</div>
 
           <div>
             <div className="eyebrow">ПЕРСОНАЛИЗАЦИЯ</div>
             <h2>Редактор профиля</h2>
+
             <p className="muted">
               Создай уникальный образ в сообществе SouSol.
             </p>
           </div>
+
         </div>
 
         <form onSubmit={saveProfile}>
@@ -299,11 +351,16 @@ export default function ProfileEditor({
           <div className="editor-grid">
 
             <div className="editor-field">
+
               <label>Аватар пользователя</label>
 
               <label className="avatar-upload">
+
                 {currentAvatar ? (
-                  <img src={currentAvatar} alt="Предпросмотр аватара" />
+                  <img
+                    src={currentAvatar}
+                    alt="Предпросмотр аватара"
+                  />
                 ) : (
                   <span className="upload-placeholder">＋</span>
                 )}
@@ -314,16 +371,22 @@ export default function ProfileEditor({
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif"
                   onChange={(event) => {
-                    setAvatarFile(event.target.files?.[0] || null)
+                    const file = event.target.files?.[0] || null
+                    setAvatarFile(file)
                     event.target.value = ''
                   }}
                 />
+
               </label>
 
-              <p className="field-hint">JPG, PNG, WebP, GIF · до 5 МБ</p>
+              <p className="field-hint">
+                JPG, PNG, WebP, GIF · до 5 МБ
+              </p>
+
             </div>
 
             <div className="editor-field banner-field">
+
               <label>Баннер профиля</label>
 
               <label
@@ -334,23 +397,33 @@ export default function ProfileEditor({
                     : undefined
                 }
               >
-                {!currentBanner && <span>Выбрать изображение</span>}
+
+                {!currentBanner && (
+                  <span>Выбрать изображение</span>
+                )}
+
                 <span className="banner-preview-edit">✎</span>
 
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif"
                   onChange={(event) => {
-                    setBannerFile(event.target.files?.[0] || null)
+                    const file = event.target.files?.[0] || null
+                    setBannerFile(file)
                     event.target.value = ''
                   }}
                 />
+
               </label>
 
-              <p className="field-hint">Рекомендуется широкий формат</p>
+              <p className="field-hint">
+                Рекомендуется широкий формат
+              </p>
+
             </div>
 
             <div className="editor-field">
+
               <label htmlFor="username">Никнейм</label>
 
               <input
@@ -365,9 +438,11 @@ export default function ProfileEditor({
               <div className="character-count">
                 {username.length}/32
               </div>
+
             </div>
 
             <div className="editor-field">
+
               <label htmlFor="status">Статус</label>
 
               <input
@@ -382,11 +457,13 @@ export default function ProfileEditor({
               <div className="character-count">
                 {status.length}/80
               </div>
+
             </div>
 
           </div>
 
           <div className="editor-field bio-field">
+
             <label htmlFor="bio">О себе (BIO)</label>
 
             <textarea
@@ -402,12 +479,17 @@ export default function ProfileEditor({
             <div className="character-count">
               {bio.length}/300
             </div>
+
           </div>
 
           <div className="editor-bottom">
+
             <div className="profile-access">
               <span>Роль аккаунта</span>
-              <strong>{isOwner ? '♛ OWNER' : '✦ MEMBER'}</strong>
+
+              <strong>
+                {isOwner ? '♛ OWNER' : '✦ MEMBER'}
+              </strong>
             </div>
 
             <button
@@ -415,8 +497,11 @@ export default function ProfileEditor({
               type="submit"
               disabled={saving}
             >
-              {saving ? 'Сохраняем...' : '✓  Сохранить изменения'}
+              {saving
+                ? 'Сохраняем...'
+                : '✓  Сохранить изменения'}
             </button>
+
           </div>
 
           {message && (
@@ -424,11 +509,13 @@ export default function ProfileEditor({
               className={`profile-message ${success ? 'success' : 'error'}`}
               role="status"
             >
-              {success ? '✓ ' : '!' } {message}
+              {success ? '✓ ' : '! '}
+              {message}
             </div>
           )}
 
         </form>
+
       </section>
 
     </div>
