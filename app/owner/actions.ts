@@ -12,8 +12,20 @@ export async function createInvite() {
   if (profile?.role !== 'owner') throw new Error('Только OWNER может создавать приглашения')
   const token = randomBytes(24).toString('hex')
   const admin = createAdminClient()
-  const { error } = await admin.from('invites').insert({ token, created_by: user.id })
-  if (error) throw new Error('Не удалось создать приглашение')
+const { error } = await admin
+  .from('invites')
+  .insert({ token, created_by: user.id })
+
+if (error) {
+  console.error('CREATE INVITE ERROR:', {
+    code: error.code,
+    message: error.message,
+    details: error.details,
+    hint: error.hint
+  })
+
+  throw new Error('Не удалось создать приглашение: ' + error.message)
+}
   redirect('/owner?created=' + token)
 }
 
