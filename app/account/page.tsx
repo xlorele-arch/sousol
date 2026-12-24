@@ -2,6 +2,15 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 
+async function signOut() {
+  'use server'
+
+  const supabase = await createClient()
+  await supabase.auth.signOut()
+
+  redirect('/login')
+}
+
 export default async function Account() {
   const supabase = await createClient()
 
@@ -19,17 +28,6 @@ export default async function Account() {
     .eq('id', user.id)
     .maybeSingle()
 
- <form action={signOut}>
-  <button className="btn" type="submit">
-    Выйти из аккаунта
-  </button>
-</form>
-
-    const supabase = await createClient()
-    await supabase.auth.signOut()
-    redirect('/')
-  }
-
   return (
     <main className="shell">
       <nav className="nav">
@@ -41,8 +39,11 @@ export default async function Account() {
 
       <section className="hero">
         <div className="eyebrow">ТВОЙ АККАУНТ</div>
+
         <h1>Привет, {profile?.username || 'игрок'}!</h1>
+
         <p className="muted">{user.email}</p>
+
         <p className="pill">
           {profile?.role === 'owner' ? 'Владелец' : 'Участник'}
         </p>
@@ -53,7 +54,9 @@ export default async function Account() {
           </Link>
 
           <form action={signOut}>
-            <button className="pill">Выйти</button>
+            <button className="btn" type="submit">
+              Выйти из аккаунта
+            </button>
           </form>
         </div>
       </section>
