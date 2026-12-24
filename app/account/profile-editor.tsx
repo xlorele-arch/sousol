@@ -122,7 +122,13 @@ export default function ProfileEditor({
       setMessage('Профиль успешно сохранён!')
     } catch (error) {
       console.error('Ошибка сохранения профиля:', error)
-      setMessage('Не удалось сохранить профиль. Попробуй ещё раз.')
+
+      const details =
+        error && typeof error === 'object' && 'message' in error
+          ? String(error.message)
+          : String(error)
+
+      setMessage(`Ошибка: ${details}`)
     } finally {
       setSaving(false)
     }
