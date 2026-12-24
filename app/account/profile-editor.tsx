@@ -1,3 +1,4 @@
+
 'use client'
 
 import { useState, type FormEvent } from 'react'
@@ -72,7 +73,9 @@ export default function ProfileEditor({
     for (const file of [avatarFile, bannerFile]) {
       if (!file) continue
 
-      if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+      if (
+        !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)
+      ) {
         setMessage('Используй JPG, PNG, WebP или GIF.')
         return
       }
@@ -107,7 +110,6 @@ export default function ProfileEditor({
           banner_url: nextBanner || null,
           bio: bio.trim() || null,
           status: status.trim() || null,
-          updated_at: new Date().toISOString(),
         })
         .eq('id', userId)
 
@@ -119,7 +121,7 @@ export default function ProfileEditor({
       setBannerFile(null)
       setMessage('Профиль успешно сохранён!')
     } catch (error) {
-      console.error(error)
+      console.error('Ошибка сохранения профиля:', error)
       setMessage('Не удалось сохранить профиль. Попробуй ещё раз.')
     } finally {
       setSaving(false)
@@ -155,7 +157,14 @@ export default function ProfileEditor({
             }
           />
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, margin: '22px 0' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 16,
+              margin: '22px 0',
+            }}
+          >
             {avatar ? (
               <img
                 src={avatar}
@@ -235,7 +244,9 @@ export default function ProfileEditor({
           <p className="muted">{email}</p>
 
           {message && (
-            <p className="muted" role="status">{message}</p>
+            <p className="muted" role="status">
+              {message}
+            </p>
           )}
 
           <button className="btn" type="submit" disabled={saving}>
