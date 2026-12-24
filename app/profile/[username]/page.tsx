@@ -15,7 +15,9 @@ export default async function PublicProfile({ params }: Props) {
 
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('username, role, avatar_url, banner_url, bio, status, created_at')
+    .select(
+      'username, role, avatar_url, banner_url, bio, status, created_at'
+    )
     .eq('username', username)
     .maybeSingle()
 
@@ -24,6 +26,8 @@ export default async function PublicProfile({ params }: Props) {
   }
 
   const isOwner = profile.role?.toLowerCase() === 'owner'
+  const bannerUrl = profile.banner_url?.trim()
+  const avatarUrl = profile.avatar_url?.trim()
 
   return (
     <main className="shell account-shell">
@@ -39,15 +43,15 @@ export default async function PublicProfile({ params }: Props) {
 
       <section className="profile-page">
         <div className="profile-cover">
-          <div
-            className="profile-banner"
-            style={
-              profile.banner_url
-                ? { backgroundImage: `url("${profile.banner_url}")` }
-                : undefined
-            }
-          >
-            {!profile.banner_url && (
+          <div className="profile-banner">
+            {bannerUrl ? (
+              <img
+                key={bannerUrl}
+                src={bannerUrl}
+                alt={`Баннер профиля ${profile.username}`}
+                className="public-profile-banner-image"
+              />
+            ) : (
               <div className="banner-placeholder">
                 <span>SOUSOL</span>
               </div>
@@ -56,11 +60,11 @@ export default async function PublicProfile({ params }: Props) {
 
           <div className="profile-identity">
             <div className="profile-avatar-wrap">
-              {profile.avatar_url ? (
+              {avatarUrl ? (
                 <img
-                  className="profile-avatar"
-                  src={profile.avatar_url}
+                  src={avatarUrl}
                   alt={`Аватар ${profile.username}`}
+                  className="profile-avatar"
                 />
               ) : (
                 <div className="profile-avatar avatar-placeholder">
@@ -74,7 +78,9 @@ export default async function PublicProfile({ params }: Props) {
                 <h1>{profile.username}</h1>
 
                 {isOwner && (
-                  <span className="owner-mark">♛ OWNER</span>
+                  <span className="owner-mark" title="Владелец">
+                    ♛
+                  </span>
                 )}
               </div>
 
